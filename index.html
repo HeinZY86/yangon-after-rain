@@ -357,7 +357,7 @@ function upload(m){m.buf=gl.createBuffer();m.count=m.a.length/12;gl.bindBuffer(g
 let enabled=[];function attrs(p,layout,stride){let next=[];for(let [name,n,offset] of layout){let k=p.a[name];if(k===undefined)continue;gl.enableVertexAttribArray(k);gl.vertexAttribPointer(k,n,gl.FLOAT,false,stride*4,offset*4);next.push(k)}for(let k of enabled)if(!next.includes(k))gl.disableVertexAttribArray(k);enabled=next}
 const layout=[['P',3,0],['N',3,3],['C',3,6],['UV',2,9],['M',1,11]];
 function initGL(){
- gl=sceneCanvas.getContext('webgl',{alpha:false,antialias:true,preserveDrawingBuffer:false,powerPreference:'high-performance'});if(!gl)throw Error('WebGL is unavailable');
+ gl=sceneCanvas.getContext('webgl',{alpha:false,antialias:true,preserveDrawingBuffer:false,powerPreference:'high-performance'});if(!gl)gl=sceneCanvas.getContext('webgl',{alpha:false,antialias:false,powerPreference:'default'});if(!gl){resize();$('connectNote').textContent='Top-down view · 3D graphics unavailable in this browser.';return}
  mainProg=program(vsMain,fsMain);skyProg=program(vsSky,fsSky);depthProg=program(vsDepth,fsDepth);pointProg=program(vsPoints,fsPoints);atlas=makeAtlas();facadeTex=loadFacades();
  quadBuffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,quadBuffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);pointBuffer=gl.createBuffer();
  partitionMesh(city);partitionMesh(ground);[city,ground,skyline,...propMeshes,stopMesh,dogMesh,bargeMesh,remoteIdle,suleMesh,shwedagonMesh,cityHallMesh,...carMeshes,...rigs.flat(),contact,dashMesh,goalMesh].forEach(upload);shadow=targetBuffer(1536,1536,gl.NEAREST);
@@ -427,7 +427,8 @@ let b=basis(ref),w=ref?mirror.w:sceneCanvas.width,h=ref?mirror.h:sceneCanvas.hei
  if(sun<.75)for(let v of cars)if(v.hp>0&&visible(v.x,v.z,2,80)&&!(car===v&&first&&!ref))for(let side of [-1,1]){for(let end of [-1,1]){let L=v.type===2?2.49:2.35;let x=v.x+side*.70*Math.cos(v.a)+end*L*Math.sin(v.a),z=v.z-side*.70*Math.sin(v.a)+end*L*Math.cos(v.a);dots.push(x,.69+carHeight(v),z,...(end===1?[1,.85,.63]:[1,.16,.07]),end===1?1.6:1.2)}}
  for(let v of cars)if(v.hp>0&&v.braking&&visible(v.x,v.z,2,55)&&!(car===v&&first&&!ref))for(let side of [-1,1]){let L=v.type===2?2.49:2.35,x=v.x+side*.70*Math.cos(v.a)-L*Math.sin(v.a),z=v.z-side*.70*Math.sin(v.a)-L*Math.cos(v.a);dots.push(x,.69+carHeight(v),z,1,.035,.02,3.2)}if(dots.length){gl.useProgram(pointProg.p);uniforms(pointProg,b);gl.uniform1f(pointProg.u.scale,h*b.lens[1]*.5);gl.bindBuffer(gl.ARRAY_BUFFER,pointBuffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(dots),gl.DYNAMIC_DRAW);attrs(pointProg,[['P',3,0],['C',3,3],['M',1,6]],7);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);gl.depthMask(false);gl.drawArrays(gl.POINTS,0,dots.length/7);gl.depthMask(true);gl.disable(gl.BLEND)}
 }
-function render(){renderPass3D(false);frameNo++}
+let lastMapFrame=-Infinity;
+function render(){if(gl)renderPass3D(false);else if(performance.now()-lastMapFrame>=33){mapDraw(sceneCanvas,false);lastMapFrame=performance.now()}frameNo++}
 function buildModels(){createCity();
  const lampModel=new Mesh(),crate=new Mesh();lampModel.tube([0,0,0],[0,5.3,0],.12,.075,'#637579',0,6);
  lampModel.box(.52,5.25,0,1.2,.13,.14,'#667679');lampModel.box(.97,5.21,0,.48,.07,.33,'#ffe3a0',2);
@@ -829,7 +830,7 @@ function frame(now){if(!ready)return;readController(now);streetJazz();iconsAndTa
  if(sound&&eng){let on=mode==='play'&&!panel&&!!car,v=on?Math.abs(car.v):0;level.gain.setTargetAtTime(on?.06+v*.002:0,audioCtx.currentTime,.06);eng.frequency.setTargetAtTime(39+v*2.5,audioCtx.currentTime,.055)}
  requestAnimationFrame(frame)
 }
-function boot(){try{buildModels();bakeNav();resetWorld(0);initGL();ready=true;titleScreen();requestAnimationFrame(frame)}catch(e){console.error(e);$('fallback').hidden=false}}
+function boot(){try{buildModels();bakeNav();resetWorld(0);initGL();ready=true;titleScreen();requestAnimationFrame(frame)}catch(e){console.error(e);$('fallback').querySelector('h2').textContent='Game startup interrupted';$('fallbackText').textContent=String(e.message||e);$('fallback').hidden=false}}
 
 // Authoritative sandbox rules. A host uses the same rules in a solo session.
 class StreetWorld {
@@ -1203,7 +1204,7 @@ function buildCell(data,i,j) {
     roadStrip(mesh,points,width,y,width<3?'#a59f8c':'#54585b');
     if(width>=8)roadStrip(mesh,points,.14,y+.013,'#dfc68b',true);
   }
-  return {mesh:upload(partitionMesh(mesh)),data,obstacles,i,j};
+  return {mesh:gl?upload(partitionMesh(mesh)):null,data,obstacles,i,j};
 }
 async function loadCell(i,j) {
   const key=i+'_'+j;
@@ -1220,7 +1221,7 @@ async function loadAround(x,z,initial=false) {
   if(initial)await Promise.all(neighbours);else await Promise.allSettled(neighbours);
   const here=actor();if(initial||!geoActive()||!here)return;
   const I=Math.floor(here.x/size),J=Math.floor(here.z/size);
-  for(const [key,t] of cityTiles)if(Math.max(Math.abs(t.i-I),Math.abs(t.j-J))>2){gl.deleteBuffer(t.mesh.buf);cityTiles.delete(key)}
+  for(const [key,t] of cityTiles)if(Math.max(Math.abs(t.i-I),Math.abs(t.j-J))>2){if(gl&&t.mesh)gl.deleteBuffer(t.mesh.buf);cityTiles.delete(key)}
 }
 function cityBlocked(x,z,r=.3,eye=0) {
   const [l,b,h,t]=region.bounds;if(x<l+r||x>h-r||z<b+r||z>t-r)return true;
