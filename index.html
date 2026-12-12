@@ -210,6 +210,82 @@ function facet(m,x,y,z,rx,ry,rz,color,rows=5,cols=8){
  const at=(i,j)=>{const a=i*TAU/cols,b=-PI/2+j*PI/rows;return [x+rx*Math.cos(b)*Math.sin(a),y+ry*Math.sin(b),z+rz*Math.cos(b)*Math.cos(a)]};
  for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){const a=at(i,j),b=at(i+1,j),c=at(i+1,j+1),d=at(i,j+1);if(j)m.tri(a,b,c,color);if(j+1<rows)m.tri(a,c,d,color)}
 }
+// Character 03. All poses share the same buffers and a continuous woven paso.
+function makeHero(){
+ const body=new Mesh(), thigh=new Mesh(), arm=new Mesh(), calf=new Mesh(), hand=new Mesh(), paso=new Mesh();
+ const skin='#cf8857', hair='#251b19', tee='#25252c', green='#174737';
+ const oval=(...args)=>ellipsoid(body,...args);
+ oval(0,1.17,0,.19,.31,.139,tee,9,16);
+ oval(0,1.345,0,.245,.164,.15,tee,8,16);
+ body.tube([0,1.43,0],[0,1.57,0],.084,.075,skin,0,12);
+ oval(0,1.655,.014,.146,.177,.145,skin,12,18);
+ oval(0,1.581,.051,.115,.101,.106,skin,8,14);
+ for(const side of [-1,1]){
+  const x=side*.055;
+  oval(side*.14,1.643,0,.031,.047,.026,skin);
+  oval(x,1.665,.15,.031,.026,.013,'#fff2db');
+  oval(x,1.664,.161,.016,.021,.008,hair);
+  oval(x-.005,1.672,.168,.005,.005,.003,'#ffffff',4,6);
+  oval(x,1.707,.146,.042,.011,.01,hair);
+  oval(side*.023,1.589,.159,.031,.01,.008,hair);
+  oval(side*.124,1.725,-.016,.028,.065,.085,hair);
+ }
+ oval(0,1.627,.159,.023,.03,.024,'#d48a57');
+ oval(0,1.566,.157,.029,.005,.004,'#793f32');
+ oval(0,1.774,-.018,.156,.109,.152,hair,8,14);
+ oval(-.052,1.81,.072,.111,.073,.084,'#30221d');
+ oval(.066,1.809,.058,.091,.067,.083,hair);
+ ellipsoid(arm,0,-.17,0,.07,.166,.073,skin);
+ ellipsoid(arm,0,-.055,0,.087,.127,.092,tee,8,12);
+ ellipsoid(hand,0,-.104,0,.057,.15,.056,skin);
+ ellipsoid(hand,0,-.258,.009,.048,.071,.054,skin);
+ const watch=new Mesh();
+ watch.tube([0,-.222,0],[0,-.194,0],.049,.05,'#c4c7c6',0,10);
+ // Thighs are hidden by the wrap except when seated on a bike.
+ ellipsoid(thigh,0,-.19,0,.093,.24,.097,green);
+ ellipsoid(calf,0,-.23,0,.053,.18,.055,skin);
+ ellipsoid(calf,0,-.375,.048,.062,.047,.125,skin);
+ ellipsoid(calf,0,-.42,.046,.071,.018,.14,'#25372c');
+ ellipsoid(calf,0,-.365,.087,.066,.037,.029,green);
+ const ring=(i,t)=>{
+  const angle=i*TAU/20, fold=.009*Math.cos(angle*8)*t;
+  return [(.18+.041*t+fold)*Math.sin(angle),.997-.835*t,(.152+.045*t+fold)*Math.cos(angle)];
+ };
+ for(let i=0;i<20;i++)for(let j=0;j<10;j++){
+  const t=j/10,u=(j+1)/10;
+  paso.uvquad(ring(i,t),ring(i,u),ring(i+1,u),ring(i+1,t),i%2?'#184638':'#1c4c3c',23,[i,t*8,i+1,u*8]);
+ }
+ ellipsoid(paso,0,.966,.16,.065,.057,.054,green);
+ return [body,thigh,arm,calf,hand,paso,watch];
+}
+function drawHero(p){
+ const a=p.a||0, sin=Math.sin(a),cos=Math.cos(a), phase=p.walk||0;
+ const lift=p.y||0, jump=Math.min(1,lift*3), run=p.running?1:0;
+ const stride=(p.moving?(.29+.16*run):0)*(1-jump);
+ const step=Math.sin(phase)*stride, bend=step+.32*jump;
+ const groundY=walkHeight(p.x,p.z)+lift;
+ const bob=stride*.055*(1-Math.cos(phase*2))+.005*Math.sin(clock*2);
+ const y=groundY+bob, lean=stride*(.1+.21*run)+jump*.12;
+ const [body,,arm,calf,hand,paso,watch]=rigs[0];
+ // Lean around the waist, keeping the shirt anchored to the knot.
+ draw(body,p.x-sin*lean*.98,y,p.z-cos*lean*.98,a+step*.19,lean);
+ gl.uniform2f(mainProg.u.drape,bend,jump);
+ draw(paso,p.x,y,p.z,a);
+ for(const side of [-1,1]){
+  const leg=side*bend, swing=-leg*1.32+.045*Math.sin(clock*1.8)-jump*.4;
+  const knee=Math.max(0,side*Math.cos(phase))*stride*.30+jump*(side>0?.28:.08);
+  const x=p.x+side*cos*.098,z=p.z-side*sin*.098;
+  draw(calf,x+sin*leg*.41,groundY+.435+knee,z+cos*leg*.41,a,-leg*.72);
+  const forward=.434*lean-side*step*.04;
+  const sx=p.x+side*cos*.227+sin*forward,sz=p.z-side*sin*.227+cos*forward;
+  const sy=y+1.41-lean*.085;
+  draw(arm,sx,sy,sz,a,swing);
+  const reach=.287*Math.sin(swing),elbow=swing-.12-stride*.97-jump*.42;
+  const ex=sx-sin*reach,ey=sy-.287*Math.cos(swing),ez=sz-cos*reach;
+  draw(hand,ex,ey,ez,a,elbow);
+  if(side<0)draw(watch,ex,ey,ez,a,elbow);
+ }
+}
 function makeRig(color,k){
  let torso=new Mesh(),leg=new Mesh(),arm=new Mesh(),shin=new Mesh(),forearm=new Mesh();
  const skin=['#bd8868','#a7765d','#c08d70','#996a55','#c59270'][k],hair=k===4?'#857b6d':'#302b29';
@@ -238,14 +314,6 @@ function makeRig(color,k){
  }
  if(k===1){facet(torso,0,1.757,0,.126,.059,.13,'#35434c');torso.box(0,1.741,.096,.22,.019,.14,'#343f49');torso.box(-.10,1.31,.129,.040,.052,.014,'#d8be72')}
  if(k===4){facet(torso,0,1.561,.058,.099,.064,.085,k===4?'#796f62':'#43362d',3,7)}
- if(k===0){torso.tri([-.11,1.48,.091],[-.04,1.34,.151],[0,1.425,.146],'#d1c5a8');torso.tri([.12,1.48,.09],[0,1.425,.146],[.058,1.345,.151],'#b7b297');
- torso.box(-.102,1.225,.137,.092,.077,.012,'#486f72');
-  // An open-collar shirt and woven shoulder bag, built into the existing torso mesh.
-  for(const side of [-1,1])torso.tube([side*.042,1.475,.09],[side*.095,1.393,.134],.023,.012,'#e4d6ae',0,5);
-  torso.tube([-.145,1.45,.115],[.16,.987,.13],.015,.017,'#9e7850',0,5);
-  for(let row=0;row<3;row++)torso.box(.018,1.17+row*.075,.14,.016,.016,.012,'#e8d6b4');torso.box(.169,.88,.063,.16,.21,.125,'#926c48');torso.box(.17,1.025,.131,.166,.042,.012,'#c59a6a');
-  torso.tri([-.108,1.735,.091],[.074,1.748,.098],[-.066,1.675,.115],hair)
- }
  const pants=['#3a494d','#36434e','#625952','#3c454b','#4c5957'][k];
  facet(leg,0,-.18,.009,.100,.234,.105,pants,6,10);
  facet(leg,0,-.39,.005,.077,.066,.075,pants,5,8);
@@ -270,7 +338,15 @@ const shadowGL=`
 `;
 const vsMain=`attribute vec3 P,N,C;attribute vec2 UV;attribute float M;${transformGL}${shadowGL}
  uniform vec3 eye,right,up,forward;uniform vec2 lens;varying vec3 wp,normal,base;varying vec2 uv;varying float mat,deep;varying vec3 lightCoord;
- void main(){wp=rotateModel(P)+model.xyz;normal=rotateModel(N);base=C;uv=UV;mat=M;vec3 rel=wp-eye;deep=dot(rel,forward);
+ uniform vec2 drape;
+ void main(){
+ vec3 pos=P;
+ if(M==23.){
+   float hem=clamp((1.-P.y)*1.2,0.,1.);
+   pos.z+=hem*(drape.x*clamp(P.x*7.,-1.,1.)+abs(drape.x)*P.z*1.4);
+   pos.y+=hem*(drape.y*.16+abs(drape.x)*.09);
+ }
+ wp=rotateModel(pos)+model.xyz;normal=rotateModel(N);base=C;uv=UV;mat=M;vec3 rel=wp-eye;deep=dot(rel,forward);
  gl_Position=vec4(dot(rel,right)*lens.x,dot(rel,up)*lens.y,deep*1.00056-.24006,deep);lightCoord=lightPos(wp)*.5+.5;}
 `;
 const skyCommon=`
@@ -292,7 +368,11 @@ const fsMain=`precision highp float;
  vec3 n=normalize(normal),toEye=normalize(eye-wp);if(dot(n,toEye)<0.)n=-n;vec3 r=reflect(-toEye,n);float sh=shadowAt();float sun=max(dot(n,normalize(vec3(-.64,.424,.64))),0.);
  vec3 light=(vec3(.51,.57,.65)+max(n.y,0.)*vec3(.13,.12,.1)+sun*vec3(.51,.39,.27))*sh;
  vec3 color=base*light;
- if(id==1.){
+ if(id==23.){
+   vec2 edge=abs(fract(uv+.5)-.5);
+   float thread=1.-smoothstep(.008,.036,min(edge.x,edge.y));
+   color=mix(color,vec3(.69,.55,.28)*light,thread*(1.-smoothstep(6.,15.,deep)));
+ }else if(id==1.){
   vec2 q=wp.xz;float asphalt=streetNoise(q*1.2)*.6+streetNoise(q*8.)*.4;float pool=smoothstep(.34,.68,streetNoise(q*.19)*.65+streetNoise(q*.61)*.35);
   float angle=pow(1.-max(dot(n,toEye),0.),2.1);vec3 refl=vec3(.43,.48,.53);
   if(mirrorOn>.5){vec2 st=gl_FragCoord.xy/resolution;vec2 ripple=(vec2(streetNoise(q*vec2(2.3,10.)),streetNoise(q*vec2(6.,1.7)))-.5)*vec2(.0035,.009);refl=texture2D(reflections,clamp(st+ripple*(1.-pool*.75),.002,.998)).rgb;}
@@ -403,9 +483,9 @@ function pieces(ref){
  for(const n of streetPeople)if(visible(n.x,n.z,2,48)){if(n.kind===5)draw(dogMesh,n.x,walkHeight(n.x,n.z)+(n.moving?.018*Math.abs(Math.sin(n.walk)):0),n.z,n.a);else drawHuman(n,rigs[n.kind]||rigs[2])}
  for(let p of people)drawHuman(p,rigs[p.skin]);for(let p of guards)drawHuman(p,rigs[1]);
  let detailed=0;for(let p of peers)if(!p.car&&p.hp>0&&visible(p.x,p.z,2,75)){
- if(hyp(p,view)<22&&detailed<3){drawHuman(p,rigs[2]);detailed++}
+ if(hyp(p,view)<22&&detailed<3){drawHero(p);detailed++}
  else draw(remoteIdle,p.x,walkHeight(p.x,p.z)+(p.y||0),p.z,p.a)
- }if(mode==='play'&&!car&&myHP>0&&(!first||ref))drawHuman(player,rigs[0]);
+ }if(mode==='play'&&!car&&myHP>0&&(!first||ref))drawHero(player);
  if(!ref&&mode==='play'&&car&&first)draw(dashMesh,car.x,carHeight(car),car.z,car.a,0,car.color);
  const goal=goalPos();if(mode==='play'&&goal&&!ref&&visible(goal.x,goal.z,4,106)){draw(goalMesh,goal.x,.25,goal.z,clock*.55)}
 }
@@ -452,7 +532,7 @@ function buildModels(){createCity();
  suleMesh=new Mesh();const tier=[[0,8.8],[2.4,8.1],[3.6,6.5],[5.2,5.2],[8,4.5],[12,3.15],[16,1.9],[19,.85],[24,.1]];
  for(let i=1;i<tier.length;i++){const [y,r]=tier[i-1],[h,R]=tier[i];suleMesh.tube([0,y,0],[0,h,0],r,R,'#dab24d',0,12)}
  for(let i=0;i<6;i++)carMeshes.push(carMesh(i));
- rigs.push(makeRig('#658b83',0),makeRig('#414f59',1),makeRig('#76968d',2),makeRig('#b58769',3),makeRig('#8e879a',4));
+ rigs.push(makeHero(),makeRig('#414f59',1),makeRig('#76968d',2),makeRig('#b58769',3),makeRig('#8e879a',4));
  contact=new Mesh();contact.quad([-1.6,0,-2.82],[1.6,0,-2.82],[1.6,0,2.82],[-1.6,0,2.82],'#10181b',11);
  dashMesh=new Mesh();
  dashMesh.box(0,.17,-.05,1.98,.16,2.90,'#22292c');dashMesh.box(0,.31,.74,1.91,.61,.82,'#30373a');
@@ -823,7 +903,7 @@ const phonePortrait=window.matchMedia?.("(pointer:coarse) and (orientation:portr
 function frame(now){if(!ready)return;readController(now);streetJazz();iconsAndTags(now);if(geoActive()&&now>nextTiles){nextTiles=now+900;const p=actor();loadAround(p.x,p.z).catch(()=>notify('Loading the next streets…',2))}let raw=(now-(previous||now))/1000;previous=now;let dt=Math.min(.068,raw);
  if(!panel){if(car&&seat==='rider'){const lastYaw=car.a;sampleRide(car,now);lookYaw+=wrap(car.a-lastYaw)}clock+=dt;if(mode==='play'){elapsed+=dt;let steps=Math.max(1,Math.ceil(dt*54));for(let i=0;i<steps&&!panel;i++)simulation(dt/steps);msgTime-=dt;if(msgTime<0)$('msg').hidden=true;nextHud-=dt;if(nextHud<=0){hud();nextHud=.12}}
   for(const n of streetPeople){const x=n.x,z=n.z,k=1-Math.exp(-14*dt);n.x=mix(x,n.tx,k);n.z=mix(z,n.tz,k);n.walk+=Math.hypot(n.x-x,n.z-z)*4}
-  for(let p of peers){let k=1-Math.exp(-14*dt);p.x=mix(p.x,p.tx,k);p.z=mix(p.z,p.tz,k);if(p.moving)p.walk+=dt*8}camera(dt);render();marker();
+  for(let p of peers){const x=p.x,z=p.z,k=1-Math.exp(-14*dt);p.x=mix(p.x,p.tx,k);p.z=mix(p.z,p.tz,k);if(p.moving){p.running=Math.hypot(p.tx-x,p.tz-z)*k>dt*3.6;p.walk=(p.walk||0)+dt*(p.running?15:8)}}camera(dt);render();marker();
   if(raw>.052&&raw<2&&frameNo>8)slowTime+=Math.min(raw,.4);else slowTime=Math.max(0,slowTime-.04);
  if(slowTime>2.5&&quality>.50&&!autoQuality){quality=quality>.68?.65:.49;resize();slowTime=0}
  }else if(!pausedDraw){render();pausedDraw=true}
